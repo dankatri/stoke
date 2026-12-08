@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libmtp
+        run: brew install libmtp pkg-config
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build app bundle
+        run: |
+          chmod +x scripts/build-app.sh
+          CREATE_DMG=0 CREATE_ZIP=0 ./scripts/build-app.sh

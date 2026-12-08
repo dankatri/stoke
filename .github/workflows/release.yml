@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libmtp
+        run: brew install libmtp pkg-config
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build Stoke USB (.app, .dmg, .zip)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          chmod +x scripts/build-app.sh
+          VERSION="${VERSION#v}" ./scripts/build-app.sh
+          cd dist
+          shasum -a 256 Stoke-USB-*-arm64.dmg Stoke-USB-*-arm64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/Stoke-USB-*-arm64.dmg
+            dist/Stoke-USB-*-arm64.zip
+            dist/SHA256SUMS.txt
