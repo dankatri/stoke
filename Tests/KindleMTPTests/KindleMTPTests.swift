@@ -68,4 +68,28 @@ struct KindleMTPTests {
         let empty = MTPStorageInfo(id: 2, description: "Empty", maxCapacity: 0, freeSpace: 0)
         #expect(empty.usedFraction == 0)
     }
+
+    @Test("Bulk downloads never reuse an existing or reserved file name")
+    func availableDownloadNames() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data().write(to: directory.appendingPathComponent("Dune.epub"))
+
+
+        let fresh = StorageFormatting.availableURL(for: "Emma.epub", in: directory)
+        #expect(fresh.lastPathComponent == "Emma.epub")
+
+        let existing = StorageFormatting.availableURL(for: "Dune.epub", in: directory)
+        #expect(existing.lastPathComponent == "Dune 2.epub")
+
+        let reserved = StorageFormatting.availableURL(for: "Dune.epub", in: directory, reserved: ["dune 2.epub"])
+        #expect(reserved.lastPathComponent == "Dune 3.epub")
+
+        let noExtension = StorageFormatting.availableURL(for: "notes", in: directory, reserved: ["notes"])
+        #expect(noExtension.lastPathComponent == "notes 2")
+
+        let unsafe = StorageFormatting.availableURL(for: "..", in: directory)
+        #expect(unsafe.lastPathComponent == "Untitled")
+    }
 }

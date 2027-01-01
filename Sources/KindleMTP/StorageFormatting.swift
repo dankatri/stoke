@@ -22,6 +22,21 @@ public enum StorageFormatting {
         return trimmed
     }
 
+    public static func availableURL(for name: String, in directory: URL, reserved: Set<String> = []) -> URL {
+        let safeName = sanitizedFilename(name.replacingOccurrences(of: "/", with: "-")) ?? "Untitled"
+        let stem = (safeName as NSString).deletingPathExtension
+        let ext = (safeName as NSString).pathExtension
+
+        var candidate = safeName
+        var number = 2
+        while reserved.contains(candidate.lowercased())
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(candidate).path) {
+            candidate = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
+            number += 1
+        }
+        return directory.appendingPathComponent(candidate)
+    }
+
     public static func sortItems(
         _ items: [MTPFileItem],
         by order: FileSortOrder,

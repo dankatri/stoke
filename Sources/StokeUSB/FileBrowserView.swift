@@ -68,35 +68,17 @@ struct FileBrowserView: View {
                 ForEach(viewModel.displayedItems) { item in
                     FileRow(item: item)
                         .tag(item.id)
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2) {
-                            if item.isFolder {
-                                Task { await viewModel.openFolder(item) }
-                            } else {
-                                viewModel.downloadItem(item)
-                            }
-                        }
-                        .contextMenu {
-                            if item.isFolder {
-                                Button("Open") {
-                                    Task { await viewModel.openFolder(item) }
-                                }
-                            } else {
-                                Button("Download to Mac…") {
-                                    viewModel.downloadItem(item)
-                                }
-                            }
-                            Divider()
-                            Button("Rename…") {
-                                viewModel.itemToRename = item
-                            }
-                            Button("Delete…", role: .destructive) {
-                                let targets = viewModel.selectedItemIDs.contains(item.id)
-                                    ? viewModel.selectedItems
-                                    : [item]
-                                viewModel.confirmDelete(targets)
-                            }
-                        }
+                }
+            }
+            // Handle double-click here: a tap gesture on the row would block List selection.
+            .contextMenu(forSelectionType: UInt32.self) { ids in
+                itemMenu(for: ids)
+            } primaryAction: { ids in
+                guard ids.count == 1, let item = viewModel.items.first(where: { ids.contains($0.id) }) else { return }
+                if item.isFolder {
+                    Task { await viewModel.openFolder(item) }
+                } else {
+                    viewModel.downloadItem(item)
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: true))
@@ -105,6 +87,39 @@ struct FileBrowserView: View {
                 if !targets.isEmpty {
                     viewModel.confirmDelete(targets)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func itemMenu(for ids: Set<UInt32>) -> some View {
+        let targets = viewModel.items.filter { ids.contains($0.id) }
+        if let item = targets.first {
+            if targets.count == 1 {
+                if item.isFolder {
+                    Button("Open") {
+                        Task { await viewModel.openFolder(item) }
+                    }
+                } else {
+                    Button("Download to Mac…") {
+                        viewModel.downloadItem(item)
+                    }
+                }
+                Divider()
+                Button("Rename…") {
+                    viewModel.itemToRename = item
+                }
+            } else {
+                let fileCount = targets.filter { !$0.isFolder }.count
+                if fileCount > 0 {
+                    Button("Download \(fileCount) \(fileCount == 1 ? "File" : "Files") to Mac…") {
+                        viewModel.downloadItems(targets)
+                    }
+                    Divider()
+                }
+            }
+            Button("Delete…", role: .destructive) {
+                viewModel.confirmDelete(targets)
             }
         }
     }
