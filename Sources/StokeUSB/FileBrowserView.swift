@@ -109,6 +109,14 @@ struct FileBrowserView: View {
                 Button("Rename…") {
                     viewModel.itemToRename = item
                 }
+            } else {
+                let fileCount = targets.filter { !$0.isFolder }.count
+                if fileCount > 0 {
+                    Button("Download \(fileCount) \(fileCount == 1 ? "File" : "Files") to Mac…") {
+                        viewModel.downloadItems(targets)
+                    }
+                    Divider()
+                }
             }
             Button("Delete…", role: .destructive) {
                 viewModel.confirmDelete(targets)

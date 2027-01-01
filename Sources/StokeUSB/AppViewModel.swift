@@ -331,8 +331,31 @@ final class AppViewModel {
         panel.prompt = "Save"
 
         if panel.runModal() == .OK, let destURL = panel.url {
-            Task { await performDownload(item: item, destinationURL: destURL) }
+            Task { await performDownloads([(item, destURL)]) }
         }
+    }
+
+    func downloadItems(_ items: [MTPFileItem]) {
+        let files = items.filter { !$0.isFolder }
+        guard !files.isEmpty, !isTransferring else { return }
+
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Download"
+        panel.message = "Choose a folder to save \(files.count) files to."
+
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+
+        var reserved: Set<String> = []
+        var downloads: [(item: MTPFileItem, destinationURL: URL)] = []
+        for file in files {
+            let url = StorageFormatting.availableURL(for: file.name, in: directory, reserved: reserved)
+            reserved.insert(url.lastPathComponent.lowercased())
+            downloads.append((file, url))
+        }
+        Task { await performDownloads(downloads) }
     }
 
     func cancelTransfer() {
@@ -382,20 +405,13 @@ final class AppViewModel {
         }
     }
 
-    private func performDownload(item: MTPFileItem, destinationURL: URL) async {
+    private func performDownloads(_ downloads: [(item: MTPFileItem, destinationURL: URL)]) async {
         errorMessage = nil
         statusMessage = nil
 
         let token = TransferCancellationToken()
         cancellationToken = token
         transferDirection = "Downloading"
-        transferProgress = TransferProgress(
-            itemName: item.name,
-            bytesTransferred: 0,
-            totalBytes: item.size,
-            completedItems: 0,
-            totalItems: 1
-        )
 
         defer {
             transferProgress = nil
@@ -403,24 +419,40 @@ final class AppViewModel {
             cancellationToken = nil
         }
 
+        var completed = 0
         do {
-            let itemName = item.name
-            try await client.downloadFile(
-                itemID: item.id,
-                destinationURL: destinationURL,
-                cancellationToken: token
-            ) { [weak self] sent, total in
-                Task { @MainActor [weak self] in
-                    self?.transferProgress = TransferProgress(
-                        itemName: itemName,
-                        bytesTransferred: sent,
-                        totalBytes: total,
-                        completedItems: 0,
-                        totalItems: 1
-                    )
+            for (item, destinationURL) in downloads {
+                if token.isCancelled { throw MTPError.cancelled }
+                let itemName = item.name
+                let index = completed
+                let total = downloads.count
+                transferProgress = TransferProgress(
+                    itemName: itemName,
+                    bytesTransferred: 0,
+                    totalBytes: item.size,
+                    completedItems: index,
+                    totalItems: total
+                )
+                try await client.downloadFile(
+                    itemID: item.id,
+                    destinationURL: destinationURL,
+                    cancellationToken: token
+                ) { [weak self] sent, size in
+                    Task { @MainActor [weak self] in
+                        self?.transferProgress = TransferProgress(
+                            itemName: itemName,
+                            bytesTransferred: sent,
+                            totalBytes: size,
+                            completedItems: index,
+                            totalItems: total
+                        )
+                    }
                 }
+                completed += 1
             }
-            statusMessage = "Saved “\(item.name)”"
+            statusMessage = downloads.count == 1
+                ? "Saved “\(downloads[0].item.name)”"
+                : "Saved \(completed) files"
         } catch MTPError.cancelled {
             statusMessage = "Download cancelled"
         } catch {
